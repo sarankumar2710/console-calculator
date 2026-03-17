@@ -1,0 +1,415 @@
+
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: transparent; }
+  #app { font-family: var(--font-mono); padding: 1rem 0; }
+  #terminal {
+    background: #0e1117;
+    border-radius: var(--border-radius-lg);
+    border: 0.5px solid #2a2d35;
+    overflow: hidden;
+    max-width: 700px;
+  }
+  #titlebar {
+    background: #1a1d27;
+    padding: 10px 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border-bottom: 0.5px solid #2a2d35;
+  }
+  .dot { width: 12px; height: 12px; border-radius: 50%; }
+  .dot-r { background: #ff5f57; }
+  .dot-y { background: #febc2e; }
+  .dot-g { background: #28c840; }
+  #title-text {
+    color: #7a7f8e;
+    font-size: 12px;
+    margin-left: 8px;
+    letter-spacing: 0.5px;
+  }
+  #output {
+    padding: 16px;
+    min-height: 280px;
+    max-height: 380px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .line { font-size: 13px; line-height: 1.6; white-space: pre-wrap; word-break: break-all; }
+  .line-system { color: #5c8aff; }
+  .line-result { color: #3ddc97; }
+  .line-error { color: #ff6b6b; }
+  .line-info { color: #f5a623; }
+  .line-history { color: #7a7f8e; }
+  .line-user { color: #e0e6f0; }
+  #input-row {
+    display: flex;
+    align-items: center;
+    padding: 10px 16px;
+    border-top: 0.5px solid #2a2d35;
+    gap: 8px;
+    background: #0e1117;
+  }
+  #prompt { color: #3ddc97; font-size: 13px; user-select: none; }
+  #cmd {
+    flex: 1;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: #e0e6f0;
+    font-size: 13px;
+    font-family: var(--font-mono);
+    caret-color: #3ddc97;
+  }
+  #run-btn {
+    background: #1e2233;
+    border: 0.5px solid #3a3f55;
+    color: #7a7f8e;
+    border-radius: 6px;
+    padding: 4px 10px;
+    font-size: 12px;
+    font-family: var(--font-mono);
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+  }
+  #run-btn:hover { background: #2a2f47; color: #e0e6f0; }
+  #chips {
+    padding: 10px 16px 14px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    border-top: 0.5px solid #1a1d27;
+  }
+  .chip {
+    background: #161924;
+    border: 0.5px solid #2a2d35;
+    color: #8a8fa0;
+    font-size: 11px;
+    font-family: var(--font-mono);
+    padding: 3px 9px;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: background 0.12s, color 0.12s;
+    user-select: none;
+  }
+  .chip:hover { background: #1e2233; color: #c0c6d8; border-color: #3a3f55; }
+</style>
+
+<div id="app">
+  <div id="terminal">
+    <div id="titlebar">
+      <div class="dot dot-r"></div>
+      <div class="dot dot-y"></div>
+      <div class="dot dot-g"></div>
+      <span id="title-text">js-calc — console v2.0</span>
+    </div>
+    <div id="output"></div>
+    <div id="input-row">
+      <span id="prompt">calc &gt;</span>
+      <input id="cmd" type="text" placeholder="type an expression or command..." autocomplete="off" spellcheck="false" />
+      <button id="run-btn">Enter</button>
+    </div>
+    <div id="chips">
+      <span class="chip" data-val="help">help</span>
+      <span class="chip" data-val="history">history</span>
+      <span class="chip" data-val="clear">clear</span>
+      <span class="chip" data-val="2 + 3 * 4">2 + 3 * 4</span>
+      <span class="chip" data-val="sqrt(144)">sqrt(144)</span>
+      <span class="chip" data-val="fact(10)">fact(10)</span>
+      <span class="chip" data-val="prime(97)">prime(97)</span>
+      <span class="chip" data-val="fib(15)">fib(15)</span>
+      <span class="chip" data-val="conv(100, km, miles)">conv(100, km, miles)</span>
+      <span class="chip" data-val="hex(255)">hex(255)</span>
+      <span class="chip" data-val="bin(42)">bin(42)</span>
+      <span class="chip" data-val="rand(1,100)">rand(1,100)</span>
+      <span class="chip" data-val="gcd(48, 18)">gcd(48, 18)</span>
+      <span class="chip" data-val="lcm(12, 18)">lcm(12, 18)</span>
+      <span class="chip" data-val="stats 4 8 15 16 23 42">stats 4 8 15 16 23 42</span>
+    </div>
+  </div>
+</div>
+
+<script>
+const out = document.getElementById('output');
+const cmd = document.getElementById('cmd');
+let history = [];
+let histIdx = -1;
+let lastAns = 0;
+
+function print(text, cls = 'line-result') {
+  const d = document.createElement('div');
+  d.className = 'line ' + cls;
+  d.textContent = text;
+  out.appendChild(d);
+  out.scrollTop = out.scrollHeight;
+}
+
+function printBanner() {
+  print('╔══════════════════════════════════════╗', 'line-system');
+  print('║   JS Console Calculator  v2.0        ║', 'line-system');
+  print('║   Type  help  for commands           ║', 'line-system');
+  print('╚══════════════════════════════════════╝', 'line-system');
+  print('');
+}
+
+function factorial(n) {
+  if (n < 0) return NaN;
+  if (n === 0 || n === 1) return 1;
+  if (n > 170) return Infinity;
+  let r = 1; for (let i = 2; i <= n; i++) r *= i; return r;
+}
+
+function isPrime(n) {
+  if (n < 2) return false;
+  if (n === 2) return true;
+  if (n % 2 === 0) return false;
+  for (let i = 3; i <= Math.sqrt(n); i += 2) if (n % i === 0) return false;
+  return true;
+}
+
+function fib(n) {
+  if (n <= 0) return 0;
+  if (n === 1) return 1;
+  let a = 0, b = 1;
+  for (let i = 2; i <= n; i++) { let t = a + b; a = b; b = t; }
+  return b;
+}
+
+function gcd(a, b) { a = Math.abs(a); b = Math.abs(b); while (b) { [a, b] = [b, a % b]; } return a; }
+function lcm(a, b) { return Math.abs(a * b) / gcd(a, b); }
+
+const convTable = {
+  km_miles: 0.621371, miles_km: 1.60934,
+  kg_lb: 2.20462, lb_kg: 0.453592,
+  m_ft: 3.28084, ft_m: 0.3048,
+  c_f: v => v * 9/5 + 32, f_c: v => (v - 32) * 5/9,
+  l_gal: 0.264172, gal_l: 3.78541,
+  cm_in: 0.393701, in_cm: 2.54
+};
+
+function convert(val, from, to) {
+  const key = from.toLowerCase() + '_' + to.toLowerCase();
+  const fn = convTable[key];
+  if (fn === undefined) return null;
+  if (typeof fn === 'function') return fn(val);
+  return val * fn;
+}
+
+function calcStats(nums) {
+  const n = nums.length;
+  const sum = nums.reduce((a, b) => a + b, 0);
+  const mean = sum / n;
+  const sorted = [...nums].sort((a, b) => a - b);
+  const median = n % 2 === 0 ? (sorted[n/2-1] + sorted[n/2]) / 2 : sorted[Math.floor(n/2)];
+  const variance = nums.reduce((a, b) => a + (b - mean) ** 2, 0) / n;
+  const std = Math.sqrt(variance);
+  const min = sorted[0], max = sorted[n-1];
+  return { n, sum, mean, median, std, min, max };
+}
+
+function evalExpr(expr) {
+  const safe = expr
+    .replace(/\bsqrt\b/g, 'Math.sqrt')
+    .replace(/\bcbrt\b/g, 'Math.cbrt')
+    .replace(/\babs\b/g, 'Math.abs')
+    .replace(/\bsin\b/g, 'Math.sin')
+    .replace(/\bcos\b/g, 'Math.cos')
+    .replace(/\btan\b/g, 'Math.tan')
+    .replace(/\blog\b/g, 'Math.log10')
+    .replace(/\bln\b/g, 'Math.log')
+    .replace(/\bpi\b/gi, 'Math.PI')
+    .replace(/\be\b/g, 'Math.E')
+    .replace(/\bpow\b/g, 'Math.pow')
+    .replace(/\bfloor\b/g, 'Math.floor')
+    .replace(/\bceil\b/g, 'Math.ceil')
+    .replace(/\bround\b/g, 'Math.round')
+    .replace(/\bans\b/gi, String(lastAns))
+    .replace(/\^/g, '**');
+  return Function('"use strict"; return (' + safe + ')')();
+}
+
+function processCommand(raw) {
+  const input = raw.trim();
+  if (!input) return;
+
+  print('calc > ' + input, 'line-user');
+  history.unshift(input);
+  if (history.length > 50) history.pop();
+  histIdx = -1;
+
+  const lower = input.toLowerCase();
+
+  if (lower === 'clear') { out.innerHTML = ''; printBanner(); return; }
+
+  if (lower === 'help') {
+    const cmds = [
+      ['Arithmetic', '2 + 3 * 4,  (5 - 1) ^ 3'],
+      ['Functions', 'sqrt(x), sin(x), cos(x), log(x), ln(x), abs(x)'],
+      ['Factorial', 'fact(n)'],
+      ['Fibonacci', 'fib(n)'],
+      ['Prime check', 'prime(n)'],
+      ['Random', 'rand(min, max)'],
+      ['GCD / LCM', 'gcd(a, b)  /  lcm(a, b)'],
+      ['Hex', 'hex(n)  →  hexadecimal'],
+      ['Binary', 'bin(n)  →  binary'],
+      ['Convert', 'conv(val, from, to)  e.g. conv(100, km, miles)'],
+      ['Units', 'km, miles, kg, lb, m, ft, cm, in, l, gal, C, F'],
+      ['Stats', 'stats 4 8 15 16 23  →  mean, median, std...'],
+      ['History', 'history  →  show last inputs'],
+      ['Ans', 'ans  →  last result'],
+      ['Pi / e', 'pi, e'],
+      ['Clear', 'clear'],
+    ];
+    print('─── Commands ─────────────────────────────', 'line-info');
+    for (const [k, v] of cmds) print(`  ${k.padEnd(12)} ${v}`, 'line-info');
+    print('──────────────────────────────────────────', 'line-info');
+    return;
+  }
+
+  if (lower === 'history') {
+    if (history.length <= 1) { print('No history yet.', 'line-history'); return; }
+    print('─── History ──────────────────────────────', 'line-history');
+    history.slice(1, 21).forEach((h, i) => print(`  ${String(i+1).padStart(2)}. ${h}`, 'line-history'));
+    return;
+  }
+
+  const factM = lower.match(/^fact\((\d+)\)$/);
+  if (factM) {
+    const n = parseInt(factM[1]);
+    const r = factorial(n);
+    lastAns = r;
+    print(`${n}! = ${r}`, 'line-result');
+    return;
+  }
+
+  const primeM = lower.match(/^prime\((-?\d+)\)$/);
+  if (primeM) {
+    const n = parseInt(primeM[1]);
+    print(`${n} is ${isPrime(n) ? '✓ prime' : '✗ not prime'}`, isPrime(n) ? 'line-result' : 'line-info');
+    return;
+  }
+
+  const fibM = lower.match(/^fib\((\d+)\)$/);
+  if (fibM) {
+    const n = parseInt(fibM[1]);
+    const r = fib(n);
+    lastAns = r;
+    print(`fib(${n}) = ${r}`, 'line-result');
+    return;
+  }
+
+  const randM = lower.match(/^rand\((-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)\)$/);
+  if (randM) {
+    const [, a, b] = randM.map(Number);
+    const r = Math.floor(Math.random() * (b - a + 1)) + a;
+    lastAns = r;
+    print(`rand(${a}, ${b}) = ${r}`, 'line-result');
+    return;
+  }
+
+  const hexM = lower.match(/^hex\((\d+)\)$/);
+  if (hexM) {
+    const n = parseInt(hexM[1]);
+    print(`${n} = 0x${n.toString(16).toUpperCase()}`, 'line-result');
+    return;
+  }
+
+  const binM = lower.match(/^bin\((\d+)\)$/);
+  if (binM) {
+    const n = parseInt(binM[1]);
+    print(`${n} = 0b${n.toString(2)}`, 'line-result');
+    return;
+  }
+
+  const gcdM = lower.match(/^gcd\((-?\d+),\s*(-?\d+)\)$/);
+  if (gcdM) {
+    const [, a, b] = gcdM.map(Number);
+    const r = gcd(a, b);
+    lastAns = r;
+    print(`gcd(${a}, ${b}) = ${r}`, 'line-result');
+    return;
+  }
+
+  const lcmM = lower.match(/^lcm\((-?\d+),\s*(-?\d+)\)$/);
+  if (lcmM) {
+    const [, a, b] = lcmM.map(Number);
+    const r = lcm(a, b);
+    lastAns = r;
+    print(`lcm(${a}, ${b}) = ${r}`, 'line-result');
+    return;
+  }
+
+  const convM = input.match(/^conv\(([^,]+),\s*([^,]+),\s*([^)]+)\)$/i);
+  if (convM) {
+    const val = parseFloat(convM[1]);
+    const from = convM[2].trim();
+    const to = convM[3].trim();
+    const res = convert(val, from, to);
+    if (res === null) { print(`Unknown conversion: ${from} → ${to}`, 'line-error'); return; }
+    lastAns = res;
+    print(`${val} ${from} = ${parseFloat(res.toFixed(6))} ${to}`, 'line-result');
+    return;
+  }
+
+  const statsM = input.match(/^stats\s+([\d\s.\-]+)$/i);
+  if (statsM) {
+    const nums = statsM[1].trim().split(/\s+/).map(Number).filter(n => !isNaN(n));
+    if (nums.length < 2) { print('Need at least 2 numbers for stats.', 'line-error'); return; }
+    const s = calcStats(nums);
+    print('─── Statistics ───────────────────────────', 'line-info');
+    print(`  Count    ${s.n}`, 'line-result');
+    print(`  Sum      ${parseFloat(s.sum.toFixed(8))}`, 'line-result');
+    print(`  Mean     ${parseFloat(s.mean.toFixed(6))}`, 'line-result');
+    print(`  Median   ${parseFloat(s.median.toFixed(6))}`, 'line-result');
+    print(`  Std Dev  ${parseFloat(s.std.toFixed(6))}`, 'line-result');
+    print(`  Min      ${s.min}`, 'line-result');
+    print(`  Max      ${s.max}`, 'line-result');
+    return;
+  }
+
+  try {
+    const result = evalExpr(input);
+    if (result === undefined || result === null) { print('undefined', 'line-history'); return; }
+    lastAns = result;
+    print(`= ${result}`, 'line-result');
+  } catch(e) {
+    print(`Error: ${e.message}`, 'line-error');
+  }
+}
+
+document.getElementById('run-btn').addEventListener('click', () => {
+  processCommand(cmd.value);
+  cmd.value = '';
+  cmd.focus();
+});
+
+cmd.addEventListener('keydown', e => {
+  if (e.key === 'Enter') {
+    processCommand(cmd.value);
+    cmd.value = '';
+  } else if (e.key === 'ArrowUp') {
+    if (histIdx < history.length - 1) histIdx++;
+    cmd.value = history[histIdx] || '';
+    e.preventDefault();
+  } else if (e.key === 'ArrowDown') {
+    if (histIdx > 0) histIdx--;
+    else { histIdx = -1; cmd.value = ''; return; }
+    cmd.value = history[histIdx] || '';
+    e.preventDefault();
+  }
+});
+
+document.querySelectorAll('.chip').forEach(c => {
+  c.addEventListener('click', () => {
+    cmd.value = c.dataset.val;
+    cmd.focus();
+    processCommand(cmd.value);
+    cmd.value = '';
+  });
+});
+
+printBanner();
+cmd.focus();
+</script>
